@@ -1,0 +1,2169 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Reality Compiler v7 — Failure Logic & Type System</title>
+
+<style>
+:root {
+  --bg-primary: #0a0a0a;
+  --bg-secondary: #1a1a1a;
+  --bg-tertiary: #222;
+  --text-primary: #f0f0f0;
+  --text-secondary: #888;
+  --accent-blue: #007aff;
+  --accent-green: #34c759;
+  --accent-orange: #ff9500;
+  --accent-red: #ff3b30;
+  --accent-purple: #5856d6;
+  --accent-yellow: #ffcc00;
+  --accent-cyan: #32c5ff;
+  --border: #333;
+  --mode-indicator-op: #ff3b30;
+  --mode-indicator-diag: #ff9500;
+  --mode-indicator-analyt: #007aff;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: 'SF Mono', Monaco, 'Cascadia Code', Consolas, monospace;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 400px 1fr;
+  height: 100vh;
+  min-height: 1000px;
+}
+
+@media (max-width: 1200px) {
+  .app { grid-template-columns: 1fr; height: auto; }
+}
+
+/* MODE INDICATOR */
+.mode-indicator {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 1000;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mode-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.mode-dot.operating { background: var(--accent-green); }
+.mode-dot.diagnostic { background: var(--mode-indicator-diag); }
+.mode-dot.analytical { background: var(--mode-indicator-analyt); }
+
+/* SIDEBAR */
+.sidebar {
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border);
+  padding: 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.section {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.section-title {
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--text-primary);
+  margin: 0 0 16px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-title::before {
+  content: '';
+  width: 3px;
+  height: 12px;
+  background: var(--accent-blue);
+  border-radius: 1px;
+}
+
+/* TYPE SYSTEM */
+.type-system {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.type-card {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.type-card.active {
+  background: rgba(0, 122, 255, 0.1);
+  border-color: var(--accent-blue);
+}
+
+.type-card.forbidden {
+  background: rgba(255, 59, 48, 0.05);
+  border-color: var(--accent-red);
+  opacity: 0.7;
+}
+
+.type-icon {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+
+.type-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 8px 0 4px 0;
+  font-family: 'SF Mono', monospace;
+}
+
+.type-desc {
+  font-size: 10px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+/* FAILURE LOG - SERIOUS DESIGN */
+.failure-log {
+  height: 200px;
+  overflow-y: auto;
+  background: rgba(0,0,0,0.3);
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 16px;
+  border: 1px solid var(--border);
+}
+
+.failure-entry {
+  margin-bottom: 12px;
+  padding: 16px;
+  border-radius: 8px;
+  background: rgba(255, 59, 48, 0.05);
+  border: 1px solid var(--accent-red);
+  border-left: 4px solid var(--accent-red);
+}
+
+.failure-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.failure-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-red);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.failure-phase {
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-family: 'SF Mono', monospace;
+}
+
+.failure-reason {
+  font-size: 12px;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+
+.failure-signature {
+  font-size: 10px;
+  color: var(--text-secondary);
+  font-family: 'SF Mono', monospace;
+  margin-top: 4px;
+  word-break: break-all;
+  opacity: 0.8;
+}
+
+/* MONOTONICITY RULES */
+.monotonicity-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.monotonicity-rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  background: rgba(0,0,0,0.3);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.rule-checkbox {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.rule-checkbox.checked {
+  background: var(--accent-green);
+  border-color: var(--accent-green);
+}
+
+.rule-label {
+  flex: 1;
+  font-size: 11px;
+  font-family: 'SF Mono', monospace;
+}
+
+.rule-status {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--bg-primary);
+}
+
+.rule-status.violated {
+  background: var(--accent-red);
+  color: white;
+}
+
+/* TENSOR TYPE INDICATOR */
+.tensor-type-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  background: rgba(50, 197, 255, 0.1);
+  border: 1px solid var(--accent-cyan);
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+
+.type-badge {
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: bold;
+  background: var(--accent-cyan);
+  color: var(--bg-primary);
+}
+
+.type-compatibility {
+  flex: 1;
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+/* MAIN CONTENT */
+.main {
+  padding: 24px;
+  overflow-y: auto;
+  background: var(--bg-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 48px; /* Increased spacing between blocks */
+}
+
+/* SYSTEM STATE BAR */
+.system-state-bar {
+  background: linear-gradient(135deg, #0a0a0a 0%, #111 100%);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 24px;
+  margin: -24px -24px 24px -24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.system-state-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--text-secondary);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.system-state-values {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.system-state-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.system-state-label {
+  font-size: 10px;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 2px;
+}
+
+.system-state-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-family: 'SF Mono', monospace;
+}
+
+.system-state-value.type {
+  color: var(--accent-cyan);
+}
+
+.system-state-value.scale {
+  color: var(--accent-green);
+}
+
+.system-state-value.status {
+  color: var(--accent-green);
+}
+
+.system-state-value.status.constrained {
+  color: var(--accent-orange);
+}
+
+.system-state-value.status.halted {
+  color: var(--accent-red);
+}
+
+/* SYSTEM WARNING PANEL */
+.system-warning {
+  background: rgba(255, 59, 48, 0.1);
+  border: 1px solid var(--accent-red);
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 24px;
+  display: none;
+}
+
+.system-warning.show {
+  display: block;
+}
+
+.warning-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.warning-icon {
+  font-size: 20px;
+  color: var(--accent-red);
+}
+
+.warning-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-red);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.warning-message {
+  font-size: 13px;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+
+.warning-details {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-family: 'SF Mono', monospace;
+}
+
+/* BLOCKS */
+.block {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 24px;
+  margin-bottom: 48px; /* Increased spacing */
+}
+
+.block:last-child {
+  margin-bottom: 0;
+}
+
+.block-title {
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--text-primary);
+  margin: 0 0 20px 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.block-collapse-btn {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: 'SF Mono', monospace;
+}
+
+.block-collapse-btn:hover {
+  background: var(--bg-tertiary);
+}
+
+.block.collapsed .block-content {
+  display: none;
+}
+
+/* FAILURE ANALYSIS */
+.failure-analysis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.failure-stat {
+  background: var(--bg-tertiary);
+  padding: 16px;
+  border-radius: 8px;
+  text-align: center;
+}
+
+.failure-value {
+  font-size: 24px;
+  font-weight: bold;
+  margin-bottom: 4px;
+  font-family: 'SF Mono', monospace;
+}
+
+.failure-value.nano { color: var(--text-secondary); }
+.failure-value.micro { color: var(--text-secondary); }
+.failure-value.macro { color: var(--text-secondary); }
+
+.failure-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* TYPE COMPATIBILITY MATRIX */
+.type-matrix {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-top: 20px;
+}
+
+.matrix-cell {
+  background: var(--bg-tertiary);
+  padding: 12px;
+  text-align: center;
+  font-size: 10px;
+  font-family: 'SF Mono', monospace;
+}
+
+.matrix-cell.header {
+  background: var(--bg-secondary);
+  font-weight: bold;
+  color: var(--text-secondary);
+}
+
+.matrix-cell.compatible {
+  background: rgba(52, 199, 89, 0.2);
+  color: var(--accent-green);
+}
+
+.matrix-cell.forbidden {
+  background: rgba(255, 59, 48, 0.2);
+  color: var(--accent-red);
+}
+
+/* MONOTONICITY CHART */
+.monotonicity-chart {
+  height: 180px;
+  background: var(--bg-tertiary);
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 20px;
+  position: relative;
+}
+
+.monotonicity-line {
+  position: absolute;
+  height: 2px;
+  background: var(--accent-green);
+  opacity: 0.5;
+}
+
+.monotonicity-violation {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--accent-red);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* CHARTS */
+.chart-container {
+  position: relative;
+  width: 100%;
+  height: 220px;
+  margin: 16px 0;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 20px;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background: var(--bg-tertiary);
+}
+
+/* LEGEND */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* CONTROL GROUPS - SERIOUS DESIGN */
+.control-group {
+  margin-bottom: 24px;
+}
+
+.control-group:last-child {
+  margin-bottom: 0;
+}
+
+label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+  font-family: 'Inter', sans-serif;
+}
+
+input[type="range"] {
+  width: 100%;
+  height: 4px; /* Thinner track */
+  background: #333; /* Less saturated */
+  border-radius: 2px;
+  outline: none;
+  -webkit-appearance: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; /* Smaller thumb */
+  height: 14px;
+  background: var(--accent-blue);
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid var(--bg-primary);
+}
+
+.slider-with-value {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.slider-with-value input {
+  flex: 1;
+}
+
+.value-display {
+  font-size: 12px;
+  color: var(--text-primary);
+  min-width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-family: 'SF Mono', monospace;
+}
+
+/* NUMERIC STEPPER (Alternative to slider) */
+.numeric-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.stepper-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: 'SF Mono', monospace;
+  font-size: 14px;
+}
+
+.stepper-btn:hover {
+  background: var(--bg-secondary);
+}
+
+.stepper-value {
+  font-family: 'SF Mono', monospace;
+  font-size: 13px;
+  color: var(--text-primary);
+  min-width: 60px;
+  text-align: center;
+}
+
+/* BUTTONS */
+.button-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 16px;
+}
+
+button {
+  padding: 12px 16px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent-blue);
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  letter-spacing: 0.3px;
+  font-family: 'Inter', sans-serif;
+}
+
+button:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+button:active {
+  transform: translateY(0);
+}
+
+button.secondary {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+}
+
+button.danger {
+  background: var(--accent-red);
+}
+
+button.success {
+  background: var(--accent-green);
+}
+
+/* MODE CONTROLS */
+.mode-controls {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.mode-btn {
+  padding: 8px 12px;
+  font-size: 11px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.mode-btn.active {
+  background: var(--accent-blue);
+  color: white;
+  border-color: var(--accent-blue);
+}
+
+/* UTILITIES */
+.warning-box {
+  background: rgba(255, 204, 0, 0.1);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 20px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.warning-box strong {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.info-box {
+  background: rgba(0, 122, 255, 0.1);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 20px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+  
+  <!-- MODE INDICATOR -->
+  <div class="mode-indicator" id="modeIndicator">
+    <div class="mode-dot operating"></div>
+    <span id="modeText">OPERATING</span>
+  </div>
+  
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    
+    <!-- TENSOR TYPE SYSTEM -->
+    <div class="section">
+      <h3 class="section-title">Tensor Type System</h3>
+      
+      <div class="tensor-type-indicator">
+        <div class="type-badge" id="currentType">THERMAL</div>
+        <div class="type-compatibility" id="typeCompatibility">
+          Compatible with: Thermal, Structural operators
+        </div>
+      </div>
+      
+      <div class="type-system">
+        <div class="type-card active" onclick="setTensorType('thermal')">
+          <div class="type-icon">🔥</div>
+          <div class="type-name">THERMAL</div>
+          <div class="type-desc">Heat conduction, dissipation, entropy</div>
+        </div>
+        
+        <div class="type-card" onclick="setTensorType('resonance')">
+          <div class="type-icon">⚡</div>
+          <div class="type-name">RESONANCE</div>
+          <div class="type-desc">Frequency, phase, coherence</div>
+        </div>
+        
+        <div class="type-card" onclick="setTensorType('structural')">
+          <div class="type-icon">🏗️</div>
+          <div class="type-name">STRUCTURAL</div>
+          <div class="type-desc">Stress, strain, elasticity</div>
+        </div>
+        
+        <div class="type-card forbidden">
+          <div class="type-icon">🚫</div>
+          <div class="type-name">QUANTUM</div>
+          <div class="type-desc">Nano-scale only</div>
+        </div>
+      </div>
+      
+      <div class="warning-box">
+        <strong>TYPE SAFETY</strong>
+        Prevents category errors before physics evaluation.
+        ThermalTensor ⊄ ResonanceOnlyOperator
+      </div>
+    </div>
+    
+    <!-- MONOTONICITY RULES -->
+    <div class="section">
+      <h3 class="section-title">Monotonicity Rules</h3>
+      
+      <div class="monotonicity-rules">
+        <div class="monotonicity-rule">
+          <div class="rule-checkbox checked" id="ruleStability" onclick="toggleRule('stability')"></div>
+          <div class="rule-label">Stability(Sⱼ) ≤ Stability(Sᵢ) ∀ Sᵢ < Sⱼ</div>
+          <div class="rule-status" id="ruleStabilityStatus">ENABLED</div>
+        </div>
+        
+        <div class="monotonicity-rule">
+          <div class="rule-checkbox checked" id="ruleEntropy" onclick="toggleRule('entropy')"></div>
+          <div class="rule-label">Entropy(Sⱼ) ≥ Entropy(Sᵢ) ∀ Sᵢ < Sⱼ</div>
+          <div class="rule-status" id="ruleEntropyStatus">ENABLED</div>
+        </div>
+        
+        <div class="monotonicity-rule">
+          <div class="rule-checkbox" id="ruleDissipation" onclick="toggleRule('dissipation')"></div>
+          <div class="rule-label">Dissipation(Sⱼ) ≥ Dissipation(Sᵢ) ∀ Sᵢ < Sⱼ</div>
+          <div class="rule-status" id="ruleDissipationStatus">DISABLED</div>
+        </div>
+      </div>
+      
+      <div class="info-box">
+        <strong>PHYSICS CONSTRAINTS</strong>
+        Some quantities cannot improve when scaled up.
+        Violations → immediate termination.
+      </div>
+    </div>
+    
+    <!-- FAILURE LOG -->
+    <div class="section">
+      <h3 class="section-title">Failure Logic Layer</h3>
+      
+      <div class="failure-log" id="failureLog">
+        <div class="failure-entry">
+          <div class="failure-header">
+            <div class="failure-title">TYPE VIOLATION</div>
+            <div class="failure-phase">MICRO</div>
+          </div>
+          <div class="failure-reason">ThermalTensor ⊄ Ω̂R</div>
+          <div class="failure-signature">ThermalTensor → ResonanceOperator</div>
+        </div>
+        <div class="failure-entry">
+          <div class="failure-header">
+            <div class="failure-title">MONOTONICITY</div>
+            <div class="failure-phase">NANO</div>
+          </div>
+          <div class="failure-reason">Stability increased with scale</div>
+          <div class="failure-signature">Stability 0.8 → 0.9 at NANO→MICRO</div>
+        </div>
+      </div>
+      
+      <div class="button-grid">
+        <button onclick="clearFailures()" class="secondary">Clear Log</button>
+        <button onclick="exportFailures()">Export Failures</button>
+      </div>
+    </div>
+    
+    <!-- COMPILER CONTROLS -->
+    <div class="section">
+      <h3 class="section-title">Compiler Controls</h3>
+      
+      <div class="mode-controls">
+        <button class="mode-btn active" onclick="setMode('operating')">Operating</button>
+        <button class="mode-btn" onclick="setMode('diagnostic')">Diagnostic</button>
+        <button class="mode-btn" onclick="setMode('analytical')">Analytical</button>
+      </div>
+      
+      <div class="control-group">
+        <label>Tensor Evolution Rate</label>
+        <div class="slider-with-value">
+          <input type="range" id="evolutionRate" min="0.01" max="0.2" step="0.01" value="0.05">
+          <span class="value-display" id="rateValue">0.05</span>
+        </div>
+   <!-- Alternative numeric stepper -->
+        <div class="numeric-stepper">
+          <button class="stepper-btn" onclick="adjustRate(-0.01)">−</button>
+          <span class="stepper-value" id="stepperRate">0.05</span>
+          <button class="stepper-btn" onclick="adjustRate(0.01)">+</button>
+        </div>
+      </div>
+      
+      <div class="control-group">
+        <label>Failure Sensitivity</label>
+        <div class="slider-with-value">
+          <input type="range" id="failureSensitivity" min="0" max="1" step="0.1" value="0.5">
+          <span class="value-display" id="sensitivityValue">0.5</span>
+        </div>
+      </div>
+      
+      <div class="button-grid">
+        <button onclick="compileStep()">Compile Step</button>
+        <button onclick="toggleAutoCompile()" id="autoBtn">Start Auto</button>
+      </div>
+      
+      <div class="button-grid">
+        <button onclick="runFailureTest()" class="secondary">Test Failure Logic</button>
+        <button onclick="resetCompiler()" class="danger">Reset All</button>
+      </div>
+    </div>
+    
+  </div>
+  
+  <!-- MAIN CONTENT -->
+  <div class="main">
+    
+    <!-- SYSTEM STATE BAR -->
+    <div class="system-state-bar">
+      <div>
+        <div class="system-state-title">System State</div>
+        <div class="system-state-values">
+          <div class="system-state-item">
+            <div class="system-state-label">Tensor Type</div>
+            <div class="system-state-value type" id="systemType">THERMAL</div>
+          </div>
+          <div class="system-state-item">
+            <div class="system-state-label">Scale</div>
+            <div class="system-state-value scale" id="systemScale">MICRO</div>
+          </div>
+          <div class="system-state-item">
+            <div class="system-state-label">Status</div>
+            <div class="system-state-value status valid" id="systemStatus">VALID</div>
+          </div>
+        </div>
+      </div>
+      <div class="system-state-item">
+        <div class="system-state-label">Iteration</div>
+        <div class="system-state-value" id="systemIteration">0</div>
+      </div>
+    </div>
+
+    <!-- SYSTEM WARNING PANEL -->
+    <div class="system-warning" id="systemWarning">
+      <div class="warning-header">
+        <div class="warning-icon">⚠</div>
+        <div class="warning-title">System Warning</div>
+      </div>
+      <div class="warning-message" id="warningMessage"></div>
+      <div class="warning-details" id="warningDetails"></div>
+    </div>
+    
+    <!-- TENSOR EVOLUTION (Always visible) -->
+    <div class="block" id="tensorEvolutionBlock">
+      <h3 class="block-title">
+        Tensor Evolution — Failure-Aware
+        <button class="block-collapse-btn" onclick="toggleBlock('tensorEvolutionBlock')">−</button>
+      </h3>
+      <div class="block-content">
+        <div class="chart-container">
+          <canvas id="tensorChart"></canvas>
+        </div>
+        <div class="legend">
+          <div class="legend-item">
+            <div class="swatch" style="background: var(--accent-blue);"></div>
+            <span>Wave Component</span>
+          </div>
+          <div class="legend-item">
+            <div class="swatch" style="background: var(--accent-green);"></div>
+            <span>Particle Component</span>
+          </div>
+          <div class="legend-item">
+            <div class="swatch" style="background: var(--accent-red);"></div>
+            <span>Failure Points</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- FAILURE ANALYSIS (Diagnostic Mode) -->
+    <div class="block diagnostic-mode" id="failureAnalysisBlock">
+      <h3 class="block-title">
+        Failure Analysis Dashboard
+        <button class="block-collapse-btn" onclick="toggleBlock('failureAnalysisBlock')">−</button>
+      </h3>
+      <div class="block-content">
+        <div class="failure-analysis">
+          <div class="failure-stat">
+            <div class="failure-value nano" id="nanoFailures">0</div>
+            <div class="failure-label">NANO FAILURES</div>
+          </div>
+          
+          <div class="failure-stat">
+            <div class="failure-value micro" id="microFailures">2</div>
+            <div class="failure-label">MICRO FAILURES</div>
+          </div>
+          
+          <div class="failure-stat">
+            <div class="failure-value macro" id="macroFailures">0</div>
+            <div class="failure-label">MACRO FAILURES</div>
+          </div>
+          
+          <div class="failure-stat">
+            <div class="failure-value" id="typeFailures">1</div>
+            <div class="failure-label">TYPE VIOLATIONS</div>
+          </div>
+          
+          <div class="failure-stat">
+            <div class="failure-value" id="monotonicityFailures">1</div>
+            <div class="failure-label">MONOTONICITY</div>
+          </div>
+          
+          <div class="failure-stat">
+            <div class="failure-value" id="totalFailures">2</div>
+            <div class="failure-label">TOTAL FAILURES</div>
+          </div>
+        </div>
+        
+        <div class="monotonicity-chart" id="monotonicityChart"></div>
+      </div>
+    </div>
+    
+    <!-- TYPE COMPATIBILITY MATRIX (Analytical Mode) -->
+    <div class="block analytical-mode" id="typeMatrixBlock">
+      <h3 class="block-title">
+        Type Compatibility Matrix
+        <button class="block-collapse-btn" onclick="toggleBlock('typeMatrixBlock')">−</button>
+      </h3>
+      <div class="block-content">
+        <div class="type-matrix" id="typeMatrix"></div>
+        
+        <div class="legend">
+          <div class="legend-item">
+            <div class="swatch" style="background: var(--accent-green);"></div>
+            <span>Compatible (allowed)</span>
+          </div>
+          <div class="legend-item">
+            <div class="swatch" style="background: var(--accent-red);"></div>
+            <span>Forbidden (type violation)</span>
+          </div>
+          <div class="legend-item">
+            <div class="swatch" style="background: var(--text-secondary);"></div>
+            <span>Scale dependent</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- FAILURE SIGNATURE ANALYSIS (Analytical Mode) -->
+    <div class="block analytical-mode" id="signatureAnalysisBlock">
+      <h3 class="block-title">
+        Failure Signature Patterns
+        <button class="block-collapse-btn" onclick="toggleBlock('signatureAnalysisBlock')">−</button>
+      </h3>
+      <div class="block-content">
+        <div class="chart-container">
+          <canvas id="failureChart"></canvas>
+        </div>
+        <div class="legend">
+          <div class="legend-item">
+            <div class="swatch" style="background: var(--text-secondary);"></div>
+            <span>Type Violations</span>
+          </div>
+          <div class="legend-item">
+            <div class="swatch" style="background: var(--text-secondary);"></div>
+            <span>Monotonicity Violations</span>
+          </div>
+          <div class="legend-item">
+            <div class="swatch" style="background: var(--accent-red);"></div>
+            <span>Scale Incompatibility</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+  </div>
+</div>
+
+<script>
+// ==================== UI MODE MANAGEMENT ====================
+
+let currentMode = 'operating';
+let failureTriggered = false;
+
+function setMode(mode) {
+  currentMode = mode;
+  
+  // Update mode indicator
+  const indicator = document.getElementById('modeIndicator');
+  const modeText = document.getElementById('modeText');
+  const modeDot = indicator.querySelector('.mode-dot');
+  
+  indicator.className = 'mode-indicator';
+  modeDot.className = 'mode-dot';
+  
+  if (mode === 'operating') {
+    modeText.textContent = 'OPERATING';
+    modeDot.classList.add('operating');
+  } else if (mode === 'diagnostic') {
+    modeText.textContent = 'DIAGNOSTIC';
+    modeDot.classList.add('diagnostic');
+  } else if (mode === 'analytical') {
+    modeText.textContent = 'ANALYTICAL';
+    modeDot.classList.add('analytical');
+  }
+  
+  // Update mode buttons
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.classList.remove('active');
+  });
+  event.target.classList.add('active');
+  
+  // Show/hide blocks based on mode
+  updateModeVisibility();
+}
+
+function updateModeVisibility() {
+  // Always show these
+  document.getElementById('tensorEvolutionBlock').style.display = 'block';
+  
+  // Show/hide based on mode
+  const diagnosticBlocks = document.querySelectorAll('.diagnostic-mode');
+  const analyticalBlocks = document.querySelectorAll('.analytical-mode');
+  
+  if (currentMode === 'operating') {
+    diagnosticBlocks.forEach(block => block.style.display = 'none');
+    analyticalBlocks.forEach(block => block.style.display = 'none');
+  } else if (currentMode === 'diagnostic') {
+    diagnosticBlocks.forEach(block => block.style.display = 'block');
+    analyticalBlocks.forEach(block => block.style.display = 'none');
+  } else if (currentMode === 'analytical') {
+    diagnosticBlocks.forEach(block => block.style.display = 'block');
+    analyticalBlocks.forEach(block => block.style.display = 'block');
+  }
+  
+  // Auto-switch to diagnostic on failure
+  if (failureTriggered && currentMode === 'operating') {
+    setMode('diagnostic');
+    failureTriggered = false;
+  }
+}
+
+function toggleBlock(blockId) {
+  const block = document.getElementById(blockId);
+  const btn = block.querySelector('.block-collapse-btn');
+  
+  if (block.classList.contains('collapsed')) {
+    block.classList.remove('collapsed');
+    btn.textContent = '−';
+  } else {
+    block.classList.add('collapsed');
+    btn.textContent = '+';
+  }
+}
+
+// ==================== FAILURE LOGIC LAYER ====================
+
+class FailureLogic {
+  constructor() {
+    this.failures = [];
+    this.categories = {
+      nano: 0,
+      micro: 0,
+      macro: 0,
+      type: 0,
+      monotonicity: 0,
+      scale: 0
+    };
+    
+    // Track failure segments for chart display
+    this.failureSegments = [];
+    this.currentSegmentStart = null;
+    
+    // Failure patterns for learning
+    this.patterns = {
+      typeViolations: [],
+      monotonicityViolations: [],
+      scaleViolations: []
+    };
+  }
+  
+  recordFailure(failure) {
+    const failureRecord = {
+      id: this.failures.length + 1,
+      phase: failure.phase,
+      violated_rule: failure.rule,
+      tensor_signature: this.hashTensor(failure.tensorState),
+      scale_level: failure.scale,
+      timestamp: Date.now(),
+      tensor_type: failure.tensorType || 'unknown',
+      details: failure.details || {}
+    };
+    
+    this.failures.push(failureRecord);
+    
+    // Update category counts
+    if (failureRecord.phase === 'nano') this.categories.nano++;
+    if (failureRecord.phase === 'micro') this.categories.micro++;
+    if (failureRecord.phase === 'macro') this.categories.macro++;
+    
+    if (failureRecord.violated_rule.includes('TYPE')) this.categories.type++;
+    if (failureRecord.violated_rule.includes('MONOTONICITY')) this.categories.monotonicity++;
+    if (failureRecord.violated_rule.includes('SCALE')) this.categories.scale++;
+    
+    // Track failure segments (only show first failure per segment)
+    const iteration = failure.details.iteration || this.failures.length;
+    if (!this.currentSegmentStart || iteration - this.currentSegmentStart > 5) {
+      // New failure segment
+      this.failureSegments.push({
+        iteration: iteration,
+        type: failure.rule.includes('TYPE') ? 'TYPE' : 
+              failure.rule.includes('MONOTONICITY') ? 'MONOTONICITY' : 'SCALE'
+      });
+      this.currentSegmentStart = iteration;
+    }
+    
+    // Store pattern for learning
+    if (failureRecord.violated_rule.includes('TYPE')) {
+      this.patterns.typeViolations.push({
+        tensor_type: failureRecord.tensor_type,
+        operator: failure.details?.operator,
+        scale: failureRecord.scale_level
+      });
+    }
+    
+    if (failureRecord.violated_rule.includes('MONOTONICITY')) {
+      this.patterns.monotonicityViolations.push({
+        property: failure.details?.property,
+        fromScale: failure.details?.fromScale,
+        toScale: failure.details?.toScale,
+        valueChange: failure.details?.valueChange
+      });
+    }
+    
+    // Update UI
+    this.updateFailureUI();
+    
+    // Trigger diagnostic mode
+    failureTriggered = true;
+    
+    return failureRecord;
+  }
+  
+  hashTensor(tensorState) {
+    // Simple hash for tensor signature
+    const str = JSON.stringify(tensorState);
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      hash = ((hash << 5) - hash) + str.charCodeAt(i);
+      hash = hash & hash;
+    }
+    return hash.toString(16);
+  }
+  
+  getFailurePatterns() {
+    return {
+      totalFailures: this.failures.length,
+      byPhase: {
+        nano: this.categories.nano,
+        micro: this.categories.micro,
+        macro: this.categories.macro
+      },
+      byType: {
+        typeViolations: this.categories.type,
+        monotonicity: this.categories.monotonicity,
+        scale: this.categories.scale
+      },
+      patterns: this.patterns
+    };
+  }
+  
+  clearFailures() {
+    this.failures = [];
+    this.categories = {
+      nano: 0,
+      micro: 0,
+      macro: 0,
+      type: 0,
+      monotonicity: 0,
+      scale: 0
+    };
+    this.failureSegments = [];
+    this.currentSegmentStart = null;
+    this.patterns = {
+      typeViolations: [],
+      monotonicityViolations: [],
+      scaleViolations: []
+    };
+    this.updateFailureUI();
+  }
+  
+  updateFailureUI() {
+    // Update statistics
+    document.getElementById('nanoFailures').textContent = this.categories.nano;
+    document.getElementById('microFailures').textContent = this.categories.micro;
+    document.getElementById('macroFailures').textContent = this.categories.macro;
+    document.getElementById('typeFailures').textContent = this.categories.type;
+    document.getElementById('monotonicityFailures').textContent = this.categories.monotonicity;
+    document.getElementById('totalFailures').textContent = this.failures.length;
+    
+    // Update failure log
+    const log = document.getElementById('failureLog');
+    log.innerHTML = '';
+    
+    // Show last 5 failures (not 10)
+    const recentFailures = this.failures.slice(-5).reverse();
+    recentFailures.forEach(failure => {
+      const entry = document.createElement('div');
+      entry.className = 'failure-entry';
+      entry.innerHTML = `
+        <div class="failure-header">
+          <div class="failure-title">${failure.violated_rule.replace('_', ' ')}</div>
+          <div class="failure-phase">${failure.scale_level.toUpperCase()}</div>
+        </div>
+        <div class="failure-reason">${failure.details.reason || failure.tensor_type + 'Tensor violation'}</div>
+        <div class="failure-signature">${failure.tensor_type} | ${failure.tensor_signature.slice(0, 8)}...</div>
+      `;
+      log.appendChild(entry);
+    });
+  }
+}
+// ==================== TYPE SYSTEM ====================
+
+class TensorTypeSystem {
+  constructor() {
+    // Tensor types
+    this.types = {
+      THERMAL: {
+        icon: '🔥',
+        description: 'Heat conduction, dissipation, entropy',
+        compatibleOperators: ['Ω̂F', 'Ω̂WP'],  // Field and coupling operators
+        forbiddenOperators: ['Ω̂R'],  // No resonance for thermal
+        scaleConstraints: ['micro', 'macro'],  // No nano-scale
+        properties: ['conductivity', 'dissipation', 'entropy']
+      },
+      RESONANCE: {
+        icon: '⚡',
+        description: 'Frequency, phase, coherence',
+        compatibleOperators: ['Ω̂R', 'Ω̂F'],
+        forbiddenOperators: ['Ω̂WP'],  // No wave-particle coupling
+        scaleConstraints: ['nano', 'micro'],
+        properties: ['frequency', 'coherence', 'quality_factor']
+      },
+      STRUCTURAL: {
+        icon: '🏗️',
+        description: 'Stress, strain, elasticity',
+        compatibleOperators: ['Ω̂F', 'Ω̂WP'],
+        forbiddenOperators: ['Ω̂R'],
+        scaleConstraints: ['micro', 'macro'],
+        properties: ['stiffness', 'strength', 'damping']
+      },
+      QUANTUM: {
+        icon: '🚫',
+        description: 'Nano-scale only',
+        compatibleOperators: ['Ω̂R'],
+        forbiddenOperators: ['Ω̂F', 'Ω̂WP'],
+        scaleConstraints: ['nano'],
+        properties: ['coherence', 'entanglement', 'superposition']
+      }
+    };
+    
+    // Current tensor type
+    this.currentType = 'THERMAL';
+    
+    // Type compatibility matrix
+    this.compatibilityMatrix = this.buildCompatibilityMatrix();
+  }
+  
+  buildCompatibilityMatrix() {
+    const types = Object.keys(this.types);
+    const operators = ['Ω̂R', 'Ω̂F', 'Ω̂WP'];
+    const scales = ['nano', 'micro', 'macro'];
+    
+    const matrix = {};
+    
+    types.forEach(type => {
+      matrix[type] = {};
+      operators.forEach(op => {
+        matrix[type][op] = {
+          allowed: this.types[type].compatibleOperators.includes(op),
+          forbidden: this.types[type].forbiddenOperators.includes(op),
+          scaleDependent: this.types[type].scaleConstraints
+        };
+      });
+    });
+    
+    return matrix;
+  }
+  
+  setTensorType(type) {
+    if (this.types[type]) {
+      this.currentType = type;
+      this.updateTypeUI();
+      return true;
+    }
+    return false;
+  }
+  
+  checkOperatorCompatibility(operator, scale) {
+    const typeInfo = this.types[this.currentType];
+    
+    // Check if operator is explicitly forbidden
+    if (typeInfo.forbiddenOperators.includes(operator)) {
+      return {
+        allowed: false,
+        reason: `TYPE_VIOLATION: ${this.currentType}Tensor ⊄ ${operator}`,
+        details: {
+          tensor_type: this.currentType,
+          operator: operator,
+          scale: scale
+        }
+      };
+    }
+    
+    // Check scale compatibility
+    if (!typeInfo.scaleConstraints.includes(scale)) {
+      return {
+        allowed: false,
+        reason: `SCALE_VIOLATION: ${this.currentType} requires ${typeInfo.scaleConstraints.join('|')}, got ${scale}`,
+        details: {
+          tensor_type: this.currentType,
+          required_scales: typeInfo.scaleConstraints,
+          actual_scale: scale
+        }
+      };
+    }
+    
+    return {
+      allowed: true,
+      reason: `COMPATIBLE: ${this.currentType}Tensor → ${operator} at ${scale}`
+    };
+  }
+  
+  updateTypeUI() {
+    const typeInfo = this.types[this.currentType];
+    
+    // Update type badge
+    document.getElementById('currentType').textContent = this.currentType;
+    
+    // Update compatibility text
+    const compatibleOps = typeInfo.compatibleOperators.join(', ');
+    const forbiddenOps = typeInfo.forbiddenOperators.join(', ');
+    document.getElementById('typeCompatibility').innerHTML = 
+      `Compatible with: ${compatibleOps}<br>Forbidden: ${forbiddenOps}`;
+    
+    // Update type cards
+    document.querySelectorAll('.type-card').forEach(card => {
+      card.classList.remove('active');
+      const type = card.querySelector('.type-name').textContent;
+      if (type === this.currentType) {
+        card.classList.add('active');
+      }
+    });
+    
+    // Update compatibility matrix display
+    this.updateCompatibilityMatrix();
+  }
+  
+  updateCompatibilityMatrix() {
+    const matrixDiv = document.getElementById('typeMatrix');
+    const types = Object.keys(this.types);
+    const operators = ['Ω̂R', 'Ω̂F', 'Ω̂WP'];
+    
+    // Clear and rebuild matrix
+    matrixDiv.innerHTML = '';
+    
+    // Header row
+    const headerRow = document.createElement('div');
+    headerRow.className = 'matrix-cell header';
+    headerRow.textContent = 'Type → Op';
+    matrixDiv.appendChild(headerRow);
+    
+    operators.forEach(op => {
+      const header = document.createElement('div');
+      header.className = 'matrix-cell header';
+      header.textContent = op;
+      matrixDiv.appendChild(header);
+    });
+    
+    // Data rows
+    types.forEach(type => {
+      const typeHeader = document.createElement('div');
+      typeHeader.className = 'matrix-cell header';
+      typeHeader.textContent = type;
+      matrixDiv.appendChild(typeHeader);
+      
+      operators.forEach(op => {
+        const cell = document.createElement('div');
+        cell.className = 'matrix-cell';
+        
+        const compatibility = this.compatibilityMatrix[type][op];
+        
+        if (compatibility.forbidden) {
+          cell.classList.add('forbidden');
+          cell.textContent = '✗';
+          cell.title = `Forbidden: ${type}Tensor ⊄ ${op}`;
+        } else if (compatibility.allowed) {
+          cell.classList.add('compatible');
+          cell.textContent = '✓';
+          cell.title = `Allowed: ${type}Tensor → ${op}`;
+        } else {
+          cell.textContent = '~';
+          cell.title = `Scale dependent: ${compatibility.scaleDependent.join(', ')}`;
+        }
+        
+        matrixDiv.appendChild(cell);
+      });
+    });
+  }
+}
+
+// ==================== MONOTONICITY RULES ====================
+
+class MonotonicityRules {
+  constructor() {
+    this.rules = {
+      stability: {
+        enabled: true,
+        description: 'Stability(Sⱼ) ≤ Stability(Sᵢ) ∀ Sᵢ < Sⱼ',
+        property: 'stability',
+        direction: 'decreasing', // Should decrease or stay same with scale
+        violations: []
+      },
+      entropy: {
+        enabled: true,
+        description: 'Entropy(Sⱼ) ≥ Entropy(Sᵢ) ∀ Sᵢ < Sⱼ',
+        property: 'entropy',
+        direction: 'increasing', // Should increase or stay same with scale
+        violations: []
+      },
+      dissipation: {
+        enabled: false,
+        description: 'Dissipation(Sⱼ) ≥ Dissipation(Sᵢ) ∀ Sᵢ < Sⱼ',
+        property: 'dissipation',
+        direction: 'increasing',
+        violations: []
+      }
+    };
+    
+    // Scale order (from small to large)
+    this.scaleOrder = ['nano', 'micro', 'macro'];
+  }
+  
+  toggleRule(ruleName) {
+    if (this.rules[ruleName]) {
+      this.rules[ruleName].enabled = !this.rules[ruleName].enabled;
+      this.updateRuleUI(ruleName);
+    }
+  }
+  
+  checkMonotonicity(property, fromScale, toScale, valueAtFrom, valueAtTo) {
+    const scaleIndexFrom = this.scaleOrder.indexOf(fromScale);
+    const scaleIndexTo = this.scaleOrder.indexOf(toScale);
+    
+    if (scaleIndexFrom === -1 || scaleIndexTo === -1) return true;
+    
+    // Find applicable rules
+    const applicableRules = Object.values(this.rules).filter(
+      rule => rule.enabled && rule.property === property
+    );
+    
+    for (const rule of applicableRules) {
+      let violation = false;
+      let reason = '';
+      
+      if (scaleIndexFrom < scaleIndexTo) {
+        // Scaling up (nano → micro → macro)
+        if (rule.direction === 'decreasing' && valueAtTo > valueAtFrom) {
+          violation = true;
+          reason = `Monotonicity violation: ${property} increased when scaling up`;
+        } else if (rule.direction === 'increasing' && valueAtTo < valueAtFrom) {
+          violation = true;
+          reason = `Monotonicity violation: ${property} decreased when scaling up`;
+        }
+      } else if (scaleIndexFrom > scaleIndexTo) {
+        // Scaling down (macro → micro → nano)
+        if (rule.direction === 'decreasing' && valueAtTo < valueAtFrom) {
+          violation = true;
+          reason = `Monotonicity violation: ${property} decreased when scaling down`;
+        } else if (rule.direction === 'increasing' && valueAtTo > valueAtFrom) {
+          violation = true;
+          reason = `Monotonicity violation: ${property} increased when scaling down`;
+        }
+      }
+      
+      if (violation) {
+        rule.violations.push({
+          property: property,
+          fromScale: fromScale,
+          toScale: toScale,
+          valueAtFrom: valueAtFrom,
+          valueAtTo: valueAtTo,
+          timestamp: Date.now(),
+          reason: reason
+        });
+        
+        return {
+          allowed: false,
+          reason: reason,
+          details: {
+            rule: rule.description,
+            property: property,
+            fromScale: fromScale,
+            toScale: toScale,
+            valueChange: valueAtTo - valueAtFrom
+          }
+        };
+      }
+    }
+    
+    return { allowed: true, reason: 'Monotonicity satisfied' };
+  }
+  
+  updateRuleUI(ruleName) {
+    const rule = this.rules[ruleName];
+    if (!rule) return;
+    
+    const checkbox = document.getElementById(`rule${ruleName.charAt(0).toUpperCase() + ruleName.slice(1)}`);
+    const status = document.getElementById(`rule${ruleName.charAt(0).toUpperCase() + ruleName.slice(1)}Status`);
+    
+    if (checkbox && status) {
+      checkbox.className = `rule-checkbox ${rule.enabled ? 'checked' : ''}`;
+      status.textContent = rule.enabled ? 'ENABLED' : 'DISABLED';
+      status.className = `rule-status ${rule.enabled ? '' : 'violated'}`;
+    }
+  }
+  
+  getViolationStats() {
+    const stats = {};
+    Object.keys(this.rules).forEach(ruleName => {
+      stats[ruleName] = this.rules[ruleName].violations.length;
+    });
+    return stats;
+  }
+  
+  updateMonotonicityChart() {
+    const chart = document.getElementById('monotonicityChart');
+    chart.innerHTML = '';
+    
+    // Draw scale lines
+    const scales = ['nano', 'micro', 'macro'];
+    const width = chart.clientWidth;
+    const height = chart.clientHeight;
+    
+    scales.forEach((scale, index) => {
+      const x = 20 + (index / (scales.length - 1)) * (width - 40);
+      
+      // Draw scale label
+      const label = document.createElement('div');
+      label.style.position = 'absolute';
+      label.style.left = `${x}px`;
+      label.style.top = '10px';
+      label.style.fontSize = '10px';
+      label.style.color = 'var(--text-secondary)';
+      label.textContent = scale;
+      chart.appendChild(label);
+      
+      // Draw scale line
+      const line = document.createElement('div');
+      line.className = 'monotonicity-line';
+      line.style.left = `${x}px`;
+      line.style.top = '30px';
+      line.style.width = '1px';
+      line.style.height = `${height - 60}px`;
+      chart.appendChild(line);
+    });
+    
+    // Draw violations
+    Object.values(this.rules).forEach(rule => {
+      rule.violations.forEach(violation => {
+        const scaleIndexFrom = scales.indexOf(violation.fromScale);
+        const scaleIndexTo = scales.indexOf(violation.toScale);
+        
+        if (scaleIndexFrom !== -1 && scaleIndexTo !== -1) {
+          const xFrom = 20 + (scaleIndexFrom / (scales.length - 1)) * (width - 40);
+          const xTo = 20 + (scaleIndexTo / (scales.length - 1)) * (width - 40);
+          const y = 30 + (height - 60) / 2;
+          
+          // Draw violation point
+          const point = document.createElement('div');
+          point.className = 'monotonicity-violation';
+          point.style.left = `${(xFrom + xTo) / 2}px`;
+          point.style.top = `${y}px`;
+          point.title = `${violation.reason}\n${violation.valueAtFrom.toFixed(3)} → ${violation.valueAtTo.toFixed(3)}`;
+          chart.appendChild(point);
+        }
+      });
+    });
+  }
+}
+// ==================== COMPILER WITH FAILURE AWARENESS ====================
+
+class FailureAwareCompiler {
+  constructor() {
+    this.failureLogic = new FailureLogic();
+    this.typeSystem = new TensorTypeSystem();
+    this.monotonicityRules = new MonotonicityRules();
+    
+    // Compiler state
+    this.tensorState = {
+      wave: 0.5,
+      particle: 0.5,
+      coupling: 0.3,
+      coherence: 0.7,
+      scale: 'micro',
+      stability: 0.8,
+      entropy: 0.3
+    };
+    
+    this.iteration = 0;
+    this.failurePoints = []; // Track where failures occurred
+    
+    // Chart data
+    this.chartData = {
+      tensor: [[], [], []],  // wave, particle, coupling
+      failures: [[], [], []] // type, monotonicity, scale violations
+    };
+  }
+  
+  showSystemWarning(message, details) {
+    const warningPanel = document.getElementById('systemWarning');
+    const warningMessage = document.getElementById('warningMessage');
+    const warningDetails = document.getElementById('warningDetails');
+    
+    warningMessage.textContent = message;
+    warningDetails.textContent = details;
+    warningPanel.classList.add('show');
+    
+    // Auto-hide after 5 seconds
+    setTimeout(() => {
+      warningPanel.classList.remove('show');
+    }, 5000);
+  }
+  
+  updateSystemState() {
+    document.getElementById('systemType').textContent = this.typeSystem.currentType;
+    document.getElementById('systemScale').textContent = this.tensorState.scale.toUpperCase();
+    document.getElementById('systemIteration').textContent = this.iteration;
+    
+    // Update status with compiler-grade language
+    const recentFailures = this.failureLogic.failures.slice(-3);
+    let status = 'VALID';
+    let statusClass = 'valid';
+    
+    if (recentFailures.length > 2) {
+      status = 'HALTED';
+      statusClass = 'halted';
+    } else if (recentFailures.length > 0) {
+      status = 'CONSTRAINED';
+      statusClass = 'constrained';
+    }
+    
+    const statusEl = document.getElementById('systemStatus');
+    statusEl.textContent = status;
+    statusEl.className = `system-state-value status ${statusClass}`;
+  }
+  
+  compileStep() {
+    this.iteration++;
+    
+    // Update system state UI
+    this.updateSystemState();
+    
+    // Record previous state for monotonicity checks
+    const previousState = {...this.tensorState};
+    
+    // ===== TYPE SYSTEM CHECK =====
+    const currentOperator = this.getRandomOperator();
+    const typeCheck = this.typeSystem.checkOperatorCompatibility(
+      currentOperator, 
+      this.tensorState.scale
+    );
+    
+    if (!typeCheck.allowed) {
+      this.showSystemWarning(
+        'Type violation prevented compilation',
+        `${this.typeSystem.currentType}Tensor ⊄ ${currentOperator} at ${this.tensorState.scale} scale`
+      );
+      
+      this.failureLogic.recordFailure({
+        phase: this.tensorState.scale,
+        rule: 'TYPE_VIOLATION',
+        tensorState: this.tensorState,
+        scale: this.tensorState.scale,
+        tensorType: this.typeSystem.currentType,
+        details: {...typeCheck.details, iteration: this.iteration}
+      });
+      
+      this.chartData.failures[0].push(1);
+      // Use failure segments instead of all points
+      if (this.failureLogic.failureSegments.slice(-1)[0]?.iteration === this.iteration) {
+        this.failurePoints.push({iteration: this.iteration, type: 'TYPE'});
+      }
+      return false;
+    }
+    
+    // ===== APPLY OPERATOR (if type check passed) =====
+    this.applyOperator(currentOperator);
+    
+    // ===== MONOTONICITY CHECK =====
+    // Check stability monotonicity if scale changed
+    if (this.tensorState.scale !== previousState.scale) {
+      const monotonicityCheck = this.monotonicityRules.checkMonotonicity(
+        'stability',
+        previousState.scale,
+        this.tensorState.scale,
+        previousState.stability,
+        this.tensorState.stability
+      );
+      
+      if (!monotonicityCheck.allowed) {
+        this.showSystemWarning(
+          'Monotonicity violation detected',
+          `Stability increased from ${previousState.stability.toFixed(3)} to ${this.tensorState.stability.toFixed(3)} when scaling up`
+        );
+        
+        this.failureLogic.recordFailure({
+          phase: this.tensorState.scale,
+          rule: 'MONOTONICITY_VIOLATION',
+          tensorState: this.tensorState,
+          scale: this.tensorState.scale,
+          details: {...monotonicityCheck.details, iteration: this.iteration}
+        });
+        
+        this.chartData.failures[1].push(1);
+        // Use failure segments instead of all points
+        if (this.failureLogic.failureSegments.slice(-1)[0]?.iteration === this.iteration) {
+          this.failurePoints.push({iteration: this.iteration, type: 'MONOTONICITY'});
+        }
+        return false;
+      }
+    }
+    
+    // Update chart data
+    this.chartData.tensor[0].push(this.tensorState.wave);
+    this.chartData.tensor[1].push(this.tensorState.particle);
+    this.chartData.tensor[2].push(this.tensorState.coupling);
+    
+    // Add zeros to failure arrays if no failure
+    this.chartData.failures.forEach(arr => {
+      if (arr.length < this.iteration) arr.push(0);
+    });
+    
+    return true;
+  }
+  
+  getRandomOperator() {
+    const operators = ['Ω̂R', 'Ω̂F', 'Ω̂WP'];
+    return operators[Math.floor(Math.random() * operators.length)];
+  }
+  
+  applyOperator(operator) {
+    // Simple operator effects
+    switch(operator) {
+      case 'Ω̂R':
+        this.tensorState.wave = Math.min(0.95, this.tensorState.wave + 0.1);
+        this.tensorState.coherence = Math.min(0.95, this.tensorState.coherence * 1.05);
+        break;
+      case 'Ω̂F':
+        this.tensorState.particle = Math.max(0.2, this.tensorState.particle * 0.9);
+        this.tensorState.stability = Math.min(0.95, this.tensorState.stability * 1.02);
+        break;
+      case 'Ω̂WP':
+        this.tensorState.coupling = Math.min(0.9, this.tensorState.coupling + 0.15);
+        this.tensorState.entropy = Math.min(0.9, this.tensorState.entropy * 1.1);
+        break;
+    }
+    
+    // Occasionally change scale
+    if (Math.random() < 0.1) {
+      const scales = ['nano', 'micro', 'macro'];
+      const currentIndex = scales.indexOf(this.tensorState.scale);
+      const newIndex = Math.min(scales.length - 1, Math.max(0, currentIndex + (Math.random() > 0.5 ? 1 : -1)));
+      this.tensorState.scale = scales[newIndex];
+    }
+  }
+  
+  updateCharts() {
+    this.drawChart('tensorChart', this.chartData.tensor, 
+      [this.cssVar('--accent-blue'), this.cssVar('--accent-green'), this.cssVar('--accent-orange')]);
+    
+    this.drawChart('failureChart', this.chartData.failures,
+      [this.cssVar('--text-secondary'), this.cssVar('--text-secondary'), this.cssVar('--accent-red')]);
+  }
+  
+  drawChart(canvasId, datasets, colors) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    
+    const ctx = canvas.getContext('2d');
+    const width = canvas.width = canvas.clientWidth;
+    const height = canvas.height = canvas.clientHeight;
+    
+    // Clear
+    ctx.clearRect(0, 0, width, height);
+    
+    // Draw fewer grid lines (calmer)
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 0.5;
+    
+    // Only 3 vertical lines
+    for (let i = 0; i <= 3; i++) {
+      const x = 20 + (i / 3) * (width - 40);
+      ctx.beginPath();
+      ctx.moveTo(x, 20);
+      ctx.lineTo(x, height - 20);
+      ctx.stroke();
+    }
+    
+    // Only 3 horizontal lines
+    for (let i = 0; i <= 3; i++) {
+      const y = 20 + (i / 3) * (height - 40);
+      ctx.beginPath();
+      ctx.moveTo(20, y);
+      ctx.lineTo(width - 20, y);
+      ctx.stroke();
+    }
+    
+    // Draw each dataset
+    datasets.forEach((data, idx) => {
+      if (data.length < 2) return;
+      
+      // Main line (current/latest) is thicker
+      ctx.strokeStyle = colors[idx];
+      ctx.lineWidth = idx === 0 ? 2 : 1; // First dataset gets thicker line
+      ctx.globalAlpha = idx === 0 ? 1 : 0.7; // Other datasets are faded
+      
+      ctx.beginPath();
+      
+      data.forEach((value, i) => {
+        const x = 20 + (i / (data.length - 1)) * (width - 40);
+        const y = height - 20 - value * (height - 40);
+        
+        if (i === 0) {
+          ctx.moveTo(x, y);
+        } else {
+          ctx.lineTo(x, y);
+        }
+      });
+      
+      ctx.stroke();
+      ctx.globalAlpha = 1; // Reset alpha
+      
+      // Draw failure points (only from segments)
+      if (canvasId === 'tensorChart') {
+        this.failureLogic.failureSegments.forEach(fp => {
+          if (fp.iteration < data.length) {
+            const x = 20 + (fp.iteration / (data.length - 1)) * (width - 40);
+            const y = height - 20 - data[fp.iteration] * (height - 40);
+            
+            // Fade older points
+            const age = this.iteration - fp.iteration;
+            const alpha = Math.max(0.2, 1 - (age / 50));
+            
+            ctx.fillStyle = `rgba(255, 59, 48, ${alpha})`;
+            ctx.beginPath();
+            ctx.arc(x, y, 4, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Add stroke for better visibility
+            ctx.strokeStyle = this.cssVar('--bg-primary');
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+        });
+      }
+    });
+  }
+  
+  cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+  
+  reset() {
+    this.tensorState = {
+      wave: 0.5,
+      particle: 0.5,
+      coupling: 0.3,
+      coherence: 0.7,
+      scale: 'micro',
+      stability: 0.8,
+      entropy: 0.3
+    };
+    
+    this.iteration = 0;
+    this.failurePoints = [];
+    this.chartData = {
+      tensor: [[], [], []],
+      failures: [[], [], []]
+    };
+    
+    this.failureLogic.clearFailures();
+    this.updateSystemState();
+    this.updateCharts();
+  }
+}
+
+// ==================== GLOBAL INSTANCE ====================
+
+const Compiler = new FailureAwareCompiler();
+let autoCompile = false;
+let autoInterval = null;
+
+// ==================== UI FUNCTIONS ====================
+
+function setTensorType(type) {
+  Compiler.typeSystem.setTensorType(type);
+  Compiler.updateSystemState();
+}
+
+function toggleRule(ruleName) {
+  Compiler.monotonicityRules.toggleRule(ruleName);
+}
+
+function compileStep() {
+  const success = Compiler.compileStep();
+  Compiler.updateCharts();
+  Compiler.monotonicityRules.updateMonotonicityChart();
+  updateModeVisibility();
+  
+  if (!success) {
+    console.log(`Compilation failed at iteration ${Compiler.iteration}`);
+  }
+}
+
+function toggleAutoCompile() {
+  autoCompile = !autoCompile;
+  const btn = document.getElementById('autoBtn');
+  btn.textContent = autoCompile ? 'Stop Auto' : 'Start Auto';
+  
+  if (autoCompile) {
+    autoInterval = setInterval(() => {
+      compileStep();
+      if (Compiler.iteration >= 50) {
+        toggleAutoCompile();
+      }
+    }, 300);
+  } else {
+    clearInterval(autoInterval);
+  }
+}
+
+function clearFailures() {
+  Compiler.failureLogic.clearFailures();
+  Compiler.updateSystemState();
+}
+
+function exportFailures() {
+  const patterns = Compiler.failureLogic.getFailurePatterns();
+  const dataStr = JSON.stringify(patterns, null, 2);
+  const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
+  
+  const exportFileDefaultName = `failure_patterns_${Date.now()}.json`;
+  
+  const linkElement = document.createElement('a');
+  linkElement.setAttribute('href', dataUri);
+  linkElement.setAttribute('download', exportFileDefaultName);
+  linkElement.click();
+}
+
+function runFailureTest() {
+  // Force some failures to test the system
+  console.log('Running failure test...');
+  
+  // Test type violation
+  Compiler.typeSystem.setTensorType('THERMAL');
+  Compiler.tensorState.scale = 'nano'; // Thermal shouldn't work at nano
+  
+  for (let i = 0; i < 5; i++) {
+    compileStep();
+  }
+  
+  // Test monotonicity violation
+  Compiler.typeSystem.setTensorType('STRUCTURAL');
+  Compiler.tensorState.scale = 'nano';
+  Compiler.tensorState.stability = 0.9;
+  Compiler.tensorState.scale = 'macro'; // Scale up
+  
+  compileStep();
+}
+
+function resetCompiler() {
+  if (autoCompile) toggleAutoCompile();
+  Compiler.reset();
+  document.getElementById('autoBtn').textContent = 'Start Auto';
+  setMode('operating');
+}
+
+function adjustRate(amount) {
+  const rateInput = document.getElementById('evolutionRate');
+  const currentValue = parseFloat(rateInput.value);
+  const newValue = Math.max(0.01, Math.min(0.2, currentValue + amount));
+  rateInput.value = newValue.toFixed(2);
+  document.getElementById('rateValue').textContent = newValue.toFixed(2);
+  document.getElementById('stepperRate').textContent = newValue.toFixed(2);
+}
+// ==================== INITIALIZATION ====================
+
+// Initialize UI
+Compiler.typeSystem.updateTypeUI();
+Compiler.monotonicityRules.updateMonotonicityChart();
+Compiler.updateSystemState();
+updateModeVisibility();
+
+// Set up event listeners
+document.getElementById('evolutionRate').addEventListener('input', (e) => {
+  const value = parseFloat(e.target.value).toFixed(2);
+  document.getElementById('rateValue').textContent = value;
+  document.getElementById('stepperRate').textContent = value;
+});
+
+document.getElementById('failureSensitivity').addEventListener('input', (e) => {
+  document.getElementById('sensitivityValue').textContent = e.target.value;
+});
+
+// Initial chart render
+setTimeout(() => {
+  Compiler.updateCharts();
+}, 100);
+
+// Log initialization
+console.log('Reality Compiler v7 initialized with failure logic layer');
+console.log('Key features:');
+console.log('1. Progressive Disclosure - Three UI modes');
+console.log('2. Failure Segments - Shows only first failure per segment');
+console.log('3. Compiler-grade Status - VALID/CONSTRAINED/HALTED');
+console.log('4. Serious Controls - Thinner sliders, numeric steppers');
+</script>
+</body>
+</html>
