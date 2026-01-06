@@ -43,7 +43,7 @@ The paper formalizes the tensor notation, compiler loop, and optimization logic.
 If you use or reference this work, cite the Zenodo DOI:
 
 > Chirag Rathi, *The Reality Compiler*, Zenodo, 2026.  
-> DOI: (auto-generated after release)
+> DOI: https://doi.org/10.5281/zenodo.18166386
 
 ## License
 - Code: MIT License  
